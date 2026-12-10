@@ -26,7 +26,7 @@ namespace libplctag
     {
         private const int TIMEOUT_VALUE_THAT_INDICATES_ASYNC_OPERATION = 0;
         private static readonly TimeSpan defaultTimeout = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan maxTimeout = TimeSpan.FromMilliseconds(int.MaxValue);
+        private static readonly TimeSpan maxCoreDuration = TimeSpan.FromMilliseconds(int.MaxValue);    // Core takes durations as an int of milliseconds
 
         private readonly INative _native;
 
@@ -46,7 +46,7 @@ namespace libplctag
         private bool? _useConnectedMessaging;
         private bool? _allowPacking;
         private bool? _allowFieldResize;
-        private int? _readCacheMillisecondDuration;
+        private TimeSpan? _readCache;
         private uint? _maxRequestsInFlight;
         private int? _connectionGroupId;
         private TimeSpan? _connectionInactivityTimeout;
@@ -240,10 +240,16 @@ namespace libplctag
         /// A timeout value that is used for Initialize/Read/Write methods.
         /// It applies to both synchronous and asynchronous calls.
         /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than <see cref="int.MaxValue"/> milliseconds.</exception>
         public TimeSpan Timeout
         {
             get => GetField(ref _timeout);
-            set => SetField(ref _timeout, value);
+            set
+            {
+                ThrowIfAlreadyDisposed();
+                ThrowIfOutsideCoreDurationRange(value);
+                SetField(ref _timeout, value);
+            }
         }
 
         /// <summary>
@@ -299,31 +305,35 @@ namespace libplctag
 
         /// <summary>
         /// [OPTIONAL]
-        /// Use this attribute to cause the tag read operations to cache data the requested number of milliseconds. 
+        /// The longest time that data from a read of the PLC is reused.
         /// </summary>
-        /// 
+        ///
         /// <remarks>
-        /// This can be used to lower the actual number of requests against the PLC. 
-        /// Example read_cache_ms=100 will result in read operations no more often than once every 100 milliseconds.
+        /// This can be used to lower the actual number of requests against the PLC.
+        /// Reads within this time of the last read from the PLC return the cached data without contacting the PLC.
+        /// For example, a value of 100 milliseconds will result in read operations no more often than once every 100 milliseconds.
+        /// Set to null to disable the cache.
         /// </remarks>
-        public int? ReadCacheMillisecondDuration
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than <see cref="int.MaxValue"/> milliseconds.</exception>
+        public TimeSpan? ReadCache
         {
             get
             {
                 ThrowIfAlreadyDisposed();
-                return _readCacheMillisecondDuration;
+                return _readCache;
 
             }
             set
             {
                 ThrowIfAlreadyDisposed();
+                ThrowIfOutsideCoreDurationRange(value);
 
                 if (_isInitialized)
-                    SetIntAttribute("read_cache_ms", value ?? 0);    // 0 disables the cache
-                
+                    SetIntAttribute("read_cache_ms", ToCoreMilliseconds(value ?? TimeSpan.Zero));    // 0 disables the cache
+
                 // Set after writing to underlying tag in case SetIntAttribute fails.
                 // Ensures the two have the same value.
-                _readCacheMillisecondDuration = value;
+                _readCache = value;
 
             }
         }
@@ -337,6 +347,7 @@ namespace libplctag
         /// Use this attribute to automatically read data from the PLC on a set interval.
         /// This can be used in conjunction with the <see cref="ReadStarted"/> and <see cref="ReadCompleted"/> events to respond to the data updates.
         /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than <see cref="int.MaxValue"/> milliseconds.</exception>
         public TimeSpan? AutoSyncReadInterval
         {
             get
@@ -347,14 +358,10 @@ namespace libplctag
             set
             {
                 ThrowIfAlreadyDisposed();
+                ThrowIfOutsideCoreDurationRange(value);
 
                 if (_isInitialized)
-                {
-                    if (value is null)
-                        SetIntAttribute("auto_sync_read_ms", 0);    // 0 is a special value that turns off auto sync
-                    else
-                        SetIntAttribute("auto_sync_read_ms", (int)value.Value.TotalMilliseconds);
-                }
+                    SetIntAttribute("auto_sync_read_ms", ToCoreMilliseconds(value ?? TimeSpan.Zero));    // 0 is a special value that turns off auto sync
                 
                 // Set after writing to underlying tag in case SetIntAttribute fails.
                 // Ensures the two have the same value.
@@ -372,6 +379,7 @@ namespace libplctag
         /// This can be used to lower the actual number of write operations by locally buffering local writes, and only writing to the PLC the most recent one when the wait completes.
         /// You can determine when a write starts and completes by catching the <see cref="WriteStarted"/> and <see cref="WriteCompleted"/> events.
         /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than <see cref="int.MaxValue"/> milliseconds.</exception>
         public TimeSpan? AutoSyncWriteInterval
         {
             get
@@ -382,14 +390,10 @@ namespace libplctag
             set
             {
                 ThrowIfAlreadyDisposed();
+                ThrowIfOutsideCoreDurationRange(value);
 
                 if (_isInitialized)
-                {
-                    if (value is null)
-                        SetIntAttribute("auto_sync_write_ms", 0);    // 0 is a special value that turns off auto sync
-                    else
-                        SetIntAttribute("auto_sync_write_ms", (int)value.Value.TotalMilliseconds);
-                }
+                    SetIntAttribute("auto_sync_write_ms", ToCoreMilliseconds(value ?? TimeSpan.Zero));    // 0 is a special value that turns off auto sync
                 
                 // Set after writing to underlying tag in case SetIntAttribute fails.
                 // Ensures the two have the same value.
@@ -407,6 +411,7 @@ namespace libplctag
         /// Valid range and defaults are protocol-specific: AB EIP sessions allow 100-31000 ms (default 31000),
         /// Omron EIP connections allow 100-31000 ms (default 31000), Modbus TCP allows 100-30000 ms (default 30000).
         /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than <see cref="int.MaxValue"/> milliseconds.</exception>
         public TimeSpan? ConnectionInactivityTimeout
         {
             get
@@ -421,9 +426,10 @@ namespace libplctag
             set
             {
                 ThrowIfAlreadyDisposed();
+                ThrowIfOutsideCoreDurationRange(value);
 
                 if (_isInitialized)
-                    SetIntAttribute("connection_inactivity_timeout_ms", (int)(value?.TotalMilliseconds ?? int.MaxValue));    // High value effectively turns the timeout off
+                    SetIntAttribute("connection_inactivity_timeout_ms", ToCoreMilliseconds(value ?? maxCoreDuration));    // High value effectively turns the timeout off
                 else
                     _connectionInactivityTimeout = value;
             }
@@ -727,7 +733,7 @@ namespace libplctag
             ThrowIfAlreadyDisposed();
             ThrowIfAlreadyInitialized();
 
-            var millisecondTimeout = (int)Timeout.TotalMilliseconds;
+            var millisecondTimeout = ToCoreMilliseconds(Timeout);
 
             SetUpEvents();
 
@@ -839,7 +845,7 @@ namespace libplctag
             ThrowIfAlreadyDisposed();
             InitializeIfRequired();
 
-            var millisecondTimeout = (int)Timeout.TotalMilliseconds;
+            var millisecondTimeout = ToCoreMilliseconds(Timeout);
 
             var result = (Status)_native.plc_tag_read(nativeTagHandle, millisecondTimeout);
             ThrowIfStatusNotOk(result);
@@ -899,7 +905,7 @@ namespace libplctag
             ThrowIfAlreadyDisposed();
             InitializeIfRequired();
 
-            var millisecondTimeout = (int)Timeout.TotalMilliseconds;
+            var millisecondTimeout = ToCoreMilliseconds(Timeout);
 
             var result = (Status)_native.plc_tag_write(nativeTagHandle, millisecondTimeout);
             ThrowIfStatusNotOk(result);
@@ -1207,6 +1213,19 @@ namespace libplctag
             field = value;
         }
 
+        // Core takes durations as an int of milliseconds, so it can not represent anything outside this range.
+        private static void ThrowIfOutsideCoreDurationRange(TimeSpan? value)
+        {
+            if (value < TimeSpan.Zero || value > maxCoreDuration)
+                throw new ArgumentOutOfRangeException(nameof(value), value, $"Must be between {TimeSpan.Zero} and {maxCoreDuration}.");
+        }
+
+        private static int ToCoreMilliseconds(TimeSpan value)
+        {
+            ThrowIfOutsideCoreDurationRange(value);
+            return (int)value.TotalMilliseconds;
+        }
+
         private string GetAttributeString()
         {
 
@@ -1224,7 +1243,7 @@ namespace libplctag
             string FormatTimeSpan(TimeSpan? timespan)
             {
                 if(timespan.HasValue)
-                    return ((int)timespan.Value.TotalMilliseconds).ToString();
+                    return ToCoreMilliseconds(timespan.Value).ToString();
                 else
                     return null;
             }
@@ -1238,7 +1257,7 @@ namespace libplctag
                 { "elem_size",              ElementSize?.ToString() },
                 { "elem_count",             ElementCount?.ToString() },
                 { "name",                   Name },
-                { "read_cache_ms",          ReadCacheMillisecondDuration?.ToString() },
+                { "read_cache_ms",          FormatTimeSpan(ReadCache) },
                 { "use_connected_msg",      FormatNullableBoolean(UseConnectedMessaging) },
                 { "allow_packing",          FormatNullableBoolean(AllowPacking) },
                 { "auto_sync_read_ms",      FormatTimeSpan(AutoSyncReadInterval) },
