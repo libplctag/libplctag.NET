@@ -16,4 +16,9 @@
 		<ExcludeFromPackageFiles Include="X86\plctag.dll;X64\plctag.dll;ARM64\plctag.dll" FromTarget="libplctag.NativeImport.targets" />
 	</ItemGroup>
 
+	<ItemGroup Condition=" '$(PublishAot)' == 'true' ">
+		<NativeLibrary Include="$(MSBuildThisFileDirectory)..\static\$(RuntimeIdentifier)\*" />
+		<DirectPInvoke Include="plctag" />
+	</ItemGroup>
+
 </Project>

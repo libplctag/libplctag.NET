@@ -116,4 +116,4 @@ This is a static class used to access some utility features of the libplctag bas
 The libplctag package depends on the core libplctag libraries which are written in C and are released as native binaries.
 The delivery of these files, and the interop to the .NET environment is provided by the [libplctag.NativeImport](https://www.nuget.org/packages/libplctag.NativeImport/) package.
 
-Information on this package can be found [here](libplctag.NativeImport.md).
+Information on this package can be found [here](libplctag.NativeImport.md), including how it works with [Native AOT](libplctag.NativeImport.md#native-aot).

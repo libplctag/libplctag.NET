@@ -25,27 +25,36 @@ jobs:
           VERSION: ${{ github.event.inputs.libplctag_core_version }}
         run: |
           runtimes=src/libplctag.NativeImport/runtimes
+          static=src/libplctag.NativeImport/static
           project=src/libplctag.NativeImport/libplctag.NativeImport.csproj
 
-          # Usage: fetch <release asset suffix> <file in zip> <runtime identifier>
+          # Usage: fetch <release asset suffix> <runtime identifier> <shared library in zip> [<static library in zip>]
+          # The shared library goes to runtimes/<rid>/native and the static library (for Native AOT) to static/<rid>.
           fetch() {
             curl -fsSL -o "$RUNNER_TEMP/core.zip" "https://github.com/libplctag/libplctag/releases/download/v$VERSION/libplctag_${VERSION}_$1.zip"
-            unzip -p "$RUNNER_TEMP/core.zip" "$2" > "$runtimes/$3/native/$2"
+            mkdir -p "$runtimes/$2/native"
+            unzip -p "$RUNNER_TEMP/core.zip" "$3" > "$runtimes/$2/native/$(basename "$3")"
+            if [ -n "${4:-}" ]; then
+              mkdir -p "$static/$2"
+              unzip -p "$RUNNER_TEMP/core.zip" "$4" > "$static/$2/$(basename "$4")"
+            fi
           }
 
-          fetch macos_x64       libplctag.dylib osx-x64
-          fetch macos_aarch64   libplctag.dylib osx-arm64
-          fetch ubuntu_x64      libplctag.so    linux-x64
-          fetch ubuntu_x86      libplctag.so    linux-x86
-          fetch ubuntu_armv7_hf libplctag.so    linux-arm
-          fetch ubuntu_arm64    libplctag.so    linux-arm64
-          fetch windows_x64     plctag.dll      win-x64
-          fetch windows_x86     plctag.dll      win-x86
-          fetch windows_arm64   plctag.dll      win-arm64
+          fetch macos_x64             osx-x64          libplctag.dylib             libplctag_static.a
+          fetch macos_aarch64         osx-arm64        libplctag.dylib             libplctag_static.a
+          fetch ubuntu_x64            linux-x64        libplctag.so                libplctag_static.a
+          fetch ubuntu_x86            linux-x86        libplctag.so                # .NET has no Native AOT for linux-x86
+          fetch ubuntu_armv7_hf       linux-arm        libplctag.so                libplctag_static.a
+          fetch ubuntu_arm64          linux-arm64      libplctag.so                libplctag_static.a
+          fetch alpine_native_x86_64  linux-musl-x64   zip_staging/libplctag.so    zip_staging/libplctag_static.a
+          fetch alpine_native_aarch64 linux-musl-arm64 zip_staging/libplctag.so    zip_staging/libplctag_static.a
+          fetch windows_x64           win-x64          plctag.dll                  plctag_static.lib
+          fetch windows_x86           win-x86          plctag.dll                  plctag_static.lib
+          fetch windows_arm64         win-arm64        plctag.dll                  plctag_static.lib
 
           # Record the bundled core version so it appears in the package version as build metadata (+core.x.y.z)
           sed -i "s|<LibplctagCoreVersion>[^<]*</LibplctagCoreVersion>|<LibplctagCoreVersion>$VERSION</LibplctagCoreVersion>|" "$project"
 
-          git add "$runtimes" "$project"
+          git add "$runtimes" "$static" "$project"
           git commit -m "Updating to libplctag core v$VERSION"
           git push origin
