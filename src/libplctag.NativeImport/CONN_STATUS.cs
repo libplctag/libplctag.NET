@@ -9,7 +9,7 @@ namespace libplctag.NativeImport
 {
     /// <summary>
     /// You can query the connection status of a tag using the <c>connection_status</c> attribute
-    /// with <see cref="plctag.plc_tag_get_int_attribute"/>:
+    /// with <see cref="plctag.plc_tag_get_int_attribute(int, string, int)"/>:
     /// <code>
     /// int status = plc_tag_get_int_attribute(tag, "connection_status", PLCTAG_CONN_STATUS_DOWN);
     /// </code>
