@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Content Include="runtimes\**" PackagePath="runtimes\" />
+    <Content Include="static\**" PackagePath="static\" />
     <None Include="$(PackageIconFullPath)" Pack="true" PackagePath="\" />
     <None Include="..\..\docs\libplctag.NativeImport.md" Pack="true" PackagePath="\README.md"/>
   </ItemGroup>
@@ -35,6 +36,10 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <DebugType>embedded</DebugType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
   <ItemGroup>
