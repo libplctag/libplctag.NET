@@ -153,15 +153,15 @@ namespace libplctag.Tests
         {
             // Arrange
             var nativeTag = new Mock<INative>();
-            var tag = new Tag(nativeTag.Object) { ReadCacheMillisecondDuration = 100 };
+            var tag = new Tag(nativeTag.Object) { ReadCache = TimeSpan.FromMilliseconds(100) };
             tag.Initialize();
 
             // Act
-            tag.ReadCacheMillisecondDuration = null;
+            tag.ReadCache = null;
 
             // Assert
             nativeTag.Verify(m => m.plc_tag_set_int_attribute(It.IsAny<int>(), "read_cache_ms", 0), Times.Once);
-            Assert.Null(tag.ReadCacheMillisecondDuration);
+            Assert.Null(tag.ReadCache);
         }
 
         [Fact]
@@ -177,6 +177,73 @@ namespace libplctag.Tests
 
             // Assert
             nativeTag.Verify(m => m.plc_tag_set_int_attribute(It.IsAny<int>(), "connection_inactivity_timeout_ms", int.MaxValue), Times.Once);
+        }
+
+        public static TheoryData<string, TimeSpan> DurationsCoreCannotRepresent()
+        {
+            var data = new TheoryData<string, TimeSpan>();
+            foreach (var property in new[] { nameof(Tag.Timeout), nameof(Tag.ReadCache), nameof(Tag.AutoSyncReadInterval), nameof(Tag.AutoSyncWriteInterval), nameof(Tag.ConnectionInactivityTimeout) })
+            {
+                data.Add(property, TimeSpan.FromMilliseconds(-1));
+                data.Add(property, TimeSpan.FromMilliseconds(int.MaxValue) + TimeSpan.FromMilliseconds(1));
+            }
+            return data;
+        }
+
+        static void SetDuration(Tag tag, string property, TimeSpan value)
+        {
+            switch (property)
+            {
+                case nameof(Tag.Timeout): tag.Timeout = value; break;
+                case nameof(Tag.ReadCache): tag.ReadCache = value; break;
+                case nameof(Tag.AutoSyncReadInterval): tag.AutoSyncReadInterval = value; break;
+                case nameof(Tag.AutoSyncWriteInterval): tag.AutoSyncWriteInterval = value; break;
+                case nameof(Tag.ConnectionInactivityTimeout): tag.ConnectionInactivityTimeout = value; break;
+                default: throw new ArgumentException(property);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(DurationsCoreCannotRepresent))]
+        public void Duration_outside_core_int_millisecond_range_is_rejected(string property, TimeSpan value)
+        {
+            // Arrange
+            var nativeTag = new Mock<INative>();
+            var tag = new Tag(nativeTag.Object);
+
+            // Act / Assert
+            Assert.Throws<ArgumentOutOfRangeException>(() => SetDuration(tag, property, value));
+        }
+
+        [Fact]
+        public void Duration_outside_core_int_millisecond_range_set_after_initialization_is_not_written_to_native_tag()
+        {
+            // Arrange
+            var nativeTag = new Mock<INative>();
+            var tag = new Tag(nativeTag.Object) { ReadCache = TimeSpan.FromMilliseconds(100) };
+            tag.Initialize();
+
+            // Act
+            Assert.Throws<ArgumentOutOfRangeException>(() => tag.ReadCache = TimeSpan.FromDays(25));
+
+            // Assert
+            nativeTag.Verify(m => m.plc_tag_set_int_attribute(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+            Assert.Equal(TimeSpan.FromMilliseconds(100), tag.ReadCache);
+        }
+
+        [Fact]
+        public void Duration_of_int_max_milliseconds_is_accepted()
+        {
+            // Arrange
+            var nativeTag = new Mock<INative>();
+            var tag = new Tag(nativeTag.Object);
+            tag.Initialize();
+
+            // Act
+            tag.ReadCache = TimeSpan.FromMilliseconds(int.MaxValue);
+
+            // Assert
+            nativeTag.Verify(m => m.plc_tag_set_int_attribute(It.IsAny<int>(), "read_cache_ms", int.MaxValue), Times.Once);
         }
     }
 }
