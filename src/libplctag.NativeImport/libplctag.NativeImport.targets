@@ -2,7 +2,7 @@
 
 	<!--
 		.NET Framework has no runtime selection of native NuGet assets, so ship every architecture's plctag.dll in its own
-		subfolder; NativeMethods loads the one matching the process at runtime.
+		subfolder; plctag loads the one matching the process at runtime.
 	-->
 	<ItemGroup Condition=" '$(TargetFrameworkIdentifier)' == '.NETFramework' ">
 		<Content Include="$(MSBuildThisFileDirectory)..\runtimes\win-x86\native\plctag.dll" Link="X86\plctag.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
